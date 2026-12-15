@@ -1,0 +1,63 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.GRABBER_KEYSTORE_BASE64 != '' }}
+      GRABBER_VERSION_CODE: ${{ github.run_number }}
+      GRABBER_VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.1.{0}', github.run_number) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test core logic
+        run: ./gradlew :core:test
+
+      - name: Build debug APK (no signing key set)
+        if: env.HAS_KEY != 'true'
+        run: ./gradlew :app:assembleDebug
+
+      - name: Build signed release APK
+        if: env.HAS_KEY == 'true'
+        env:
+          GRABBER_KEYSTORE_PASSWORD: ${{ secrets.GRABBER_KEYSTORE_PASSWORD }}
+          GRABBER_KEY_ALIAS: ${{ secrets.GRABBER_KEY_ALIAS }}
+          GRABBER_KEY_PASSWORD: ${{ secrets.GRABBER_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.GRABBER_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/grabber.jks"
+          GRABBER_KEYSTORE_PATH="$RUNNER_TEMP/grabber.jks" ./gradlew :app:assembleRelease
+          rm -f "$RUNNER_TEMP/grabber.jks"
+
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          find app/build/outputs/apk -name "*.apk" -exec cp {} out/ \;
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grabber-apks
+          path: out/*.apk
+
+      - name: Publish release for a version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" out/*.apk --title "Grabber ${{ github.ref_name }}" --notes "Install the arm64-v8a APK on most phones."
