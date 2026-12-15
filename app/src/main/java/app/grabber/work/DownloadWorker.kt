@@ -61,40 +61,42 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         return try {
             setForeground(foregroundInfo(item, 0f, 0))
             dao.progress(id, Status.RUNNING, 0f, 0)
-            Engine.awaitReady()
 
-            val request = YoutubeDLRequest(item.url).apply {
-                addOption("--no-playlist")
-                addOption("--no-mtime")
-                // Fetch 4 pieces at once on sites that split videos into pieces (HLS/DASH),
-                // instead of yt-dlp's default of one at a time.
-                addOption("--concurrent-fragments", 4)
-                addOption("-o", "${tmp.absolutePath}/%(id)s.%(ext)s")
-                addCommands(Formats.argsFor(item.optionKey))
-            }
-
-            val latest = MutableStateFlow(0f to 0L)
-            coroutineScope {
-                val reporter = launch {
-                    var last = -1f to -1L
-                    while (isActive) {
-                        val now = latest.value
-                        if (now != last) {
-                            last = now
-                            dao.progress(id, Status.RUNNING, now.first, now.second)
-                            setForeground(foregroundInfo(item, now.first, now.second))
-                        }
-                        delay(700)
-                    }
+            // Engine.busy keeps a yt-dlp update from replacing the engine mid-download.
+            Engine.busy {
+                val request = YoutubeDLRequest(item.url).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-mtime")
+                    // Fetch 4 pieces at once on sites that split videos into pieces (HLS/DASH),
+                    // instead of yt-dlp's default of one at a time.
+                    addOption("--concurrent-fragments", 4)
+                    addOption("-o", "${tmp.absolutePath}/%(id)s.%(ext)s")
+                    addCommands(Formats.argsFor(item.optionKey))
                 }
-                try {
-                    runInterruptible(Dispatchers.IO) {
-                        YoutubeDL.execute(request, id) { progress, eta, _ ->
-                            latest.value = progress.coerceIn(0f, 100f) to eta
+
+                val latest = MutableStateFlow(0f to 0L)
+                coroutineScope {
+                    val reporter = launch {
+                        var last = -1f to -1L
+                        while (isActive) {
+                            val now = latest.value
+                            if (now != last) {
+                                last = now
+                                dao.progress(id, Status.RUNNING, now.first, now.second)
+                                setForeground(foregroundInfo(item, now.first, now.second))
+                            }
+                            delay(700)
                         }
                     }
-                } finally {
-                    reporter.cancel()
+                    try {
+                        runInterruptible(Dispatchers.IO) {
+                            YoutubeDL.execute(request, id) { progress, eta, _ ->
+                                latest.value = progress.coerceIn(0f, 100f) to eta
+                            }
+                        }
+                    } finally {
+                        reporter.cancel()
+                    }
                 }
             }
 

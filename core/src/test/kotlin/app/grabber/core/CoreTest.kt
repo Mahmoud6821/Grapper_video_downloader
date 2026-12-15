@@ -40,9 +40,27 @@ class CoreTest {
         assertEquals(listOf("video:best"), keys)
     }
 
-    @Test fun argsForHeightCapsAndMerges() {
+    @Test fun verticalVideoIsRatedByShorterSide() {
+        val short = listOf(
+            FormatInfo("140", "m4a", 0, "none", "mp4a.40.2", 1_000_000),
+            FormatInfo("v1", "mp4", 1920, "avc1", "none", 30_000_000, width = 1080),
+            FormatInfo("v2", "mp4", 1280, "avc1", "none", 15_000_000, width = 720),
+        )
+        val options = Formats.options(short)
+        assertEquals(listOf("video:best", "video:1080", "video:720", "audio:m4a", "audio:mp3"), options.map { it.key })
+        assertEquals("Best quality (1080p)", options.first().label)
+        assertEquals(31_000_000L, options.first { it.key == "video:1080" }.estimatedBytes)
+    }
+
+    @Test fun resolutionFallsBackToHeightWithoutWidth() {
+        assertEquals(720, FormatInfo("a", "mp4", 720, "avc1", "none", 0).resolution)
+        assertEquals(1080, FormatInfo("b", "mp4", 1080, "avc1", "none", 0, width = 1920).resolution)
+    }
+
+    @Test fun argsForHeightCapsByShorterSideAndMerges() {
         val args = Formats.argsFor("video:720")
-        assertTrue(args.contains("bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"))
+        assertEquals("res:720", args[args.indexOf("-S") + 1])
+        assertEquals("bv*+ba/b", args[args.indexOf("-f") + 1])
         assertTrue(args.contains("--merge-output-format"))
     }
 
