@@ -9,7 +9,14 @@ data class FormatInfo(
     val acodec: String?,
     val sizeBytes: Long,
     val tbrKbps: Int = 0,
+    val width: Int = 0,
 ) {
+    /**
+     * The shorter side, which is what "1080p" means for wide and vertical video alike:
+     * a 1080x1920 Short is 1080p, not 4K. Falls back to height when the width is unknown.
+     */
+    val resolution: Int get() = if (width > 0 && height > 0) minOf(width, height) else height
+
     val hasVideo: Boolean get() = !vcodec.isNullOrBlank() && vcodec != "none"
     val hasAudio: Boolean get() = !acodec.isNullOrBlank() && acodec != "none"
 }
@@ -40,8 +47,8 @@ object Formats {
             .maxByOrNull { size(it, durationSec) ?: 0L }
         val audioBytes = bestAudio?.let { size(it, durationSec) }
 
-        val videoHeights = formats.filter { it.hasVideo && it.height > 0 }
-            .map { snapHeight(it.height) }
+        val videoHeights = formats.filter { it.hasVideo && it.resolution > 0 }
+            .map { snapHeight(it.resolution) }
             .distinct()
             .sortedDescending()
 
@@ -75,8 +82,11 @@ object Formats {
         key == KEY_MP3 -> listOf("-f", "ba", "-x", "--audio-format", "mp3", "--audio-quality", "0")
         key.startsWith("video:") && key.removePrefix("video:").toIntOrNull() != null -> {
             val h = key.removePrefix("video:").toInt()
+            // "res" sorts by the shorter side, so vertical video gets the same cap as wide video.
+            // It prefers the best at or below h, and only goes above h if nothing smaller exists.
             listOf(
-                "-f", "bv*[height<=$h]+ba/b[height<=$h]/bv*+ba/b",
+                "-f", "bv*+ba/b",
+                "-S", "res:$h",
                 "--merge-output-format", "mp4",
                 "--remux-video", "mp4",
             )
@@ -94,7 +104,7 @@ object Formats {
     internal fun snapHeight(h: Int): Int = STANDARD_HEIGHTS.minByOrNull { kotlin.math.abs(it - h) } ?: h
 
     private fun videoSize(formats: List<FormatInfo>, height: Int, durationSec: Int, audioBytes: Long?): Long? {
-        val candidates = formats.filter { it.hasVideo && it.height > 0 && snapHeight(it.height) == height }
+        val candidates = formats.filter { it.hasVideo && it.resolution > 0 && snapHeight(it.resolution) == height }
         val best = candidates.maxByOrNull { size(it, durationSec) ?: 0L } ?: return null
         val v = size(best, durationSec) ?: return null
         return if (best.hasAudio) v else v + (audioBytes ?: 0L)

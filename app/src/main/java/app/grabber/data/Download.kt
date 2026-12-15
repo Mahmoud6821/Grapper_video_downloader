@@ -1,12 +1,15 @@
 package app.grabber.data
 
+import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
 
 enum class Status { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
@@ -65,7 +68,29 @@ interface DownloadDao {
     suspend fun clearFailed()
 }
 
+/**
+ * When you change [Download] or add a table:
+ * 1. Raise `version` in [GrabberDb] by one.
+ * 2. Add a [Migration] below from the old version to the new one, such as
+ *    `object : Migration(1, 2) { override fun migrate(db: SupportSQLiteDatabase) { db.execSQL("ALTER TABLE downloads ADD COLUMN ...") } }`
+ * 3. Add it to [ALL].
+ * If a step is ever missing, the app starts with an empty history instead of crashing
+ * (see [GrabberDb.build]). Saved files themselves stay in Movies/Grabber and Music/Grabber.
+ */
+object Migrations {
+    val ALL: Array<Migration> = arrayOf()
+}
+
 @Database(entities = [Download::class], version = 1, exportSchema = false)
 abstract class GrabberDb : RoomDatabase() {
     abstract fun downloads(): DownloadDao
+
+    companion object {
+        fun build(context: Context): GrabberDb =
+            Room.databaseBuilder(context, GrabberDb::class.java, "grabber.db")
+                .addMigrations(*Migrations.ALL)
+                // Last resort for a missing migration: clear the history rather than crash on start.
+                .fallbackToDestructiveMigration()
+                .build()
+    }
 }

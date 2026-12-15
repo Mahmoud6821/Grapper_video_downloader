@@ -3,7 +3,6 @@ package app.grabber
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import androidx.room.Room
 import app.grabber.data.GrabberDb
 import app.grabber.engine.Engine
 import kotlinx.coroutines.CoroutineScope
@@ -12,9 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 
 class GrabberApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val db: GrabberDb by lazy {
-        Room.databaseBuilder(this, GrabberDb::class.java, "grabber.db").build()
-    }
+    val db: GrabberDb by lazy { GrabberDb.build(this) }
 
     override fun onCreate() {
         super.onCreate()

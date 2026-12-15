@@ -132,7 +132,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(updating = true) }
         viewModelScope.launch {
             val msg = try {
-                if (Engine.update(app)) "Engine updated." else "Engine is already up to date."
+                when (Engine.update()) {
+                    Engine.UpdateResult.UPDATED -> "Engine updated."
+                    Engine.UpdateResult.UP_TO_DATE -> "Engine is already up to date."
+                    Engine.UpdateResult.BUSY -> "Wait for downloads to finish, then update."
+                }
             } catch (t: Throwable) {
                 "Couldn't update: ${Engine.friendly(t)}"
             }
