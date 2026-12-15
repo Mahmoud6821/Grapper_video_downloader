@@ -6,6 +6,8 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -56,8 +58,14 @@ jobs:
           name: grabber-apks
           path: out/*.apk
 
-      - name: Publish release for a version tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach APKs to the release you published on GitHub
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/*.apk --clobber
+
+      - name: Publish release for a pushed version tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" out/*.apk --title "Grabber ${{ github.ref_name }}" --notes "Install the arm64-v8a APK on most phones."

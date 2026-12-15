@@ -17,7 +17,8 @@ Downloads run on the phone with [yt-dlp](https://github.com/yt-dlp/yt-dlp) throu
 ## Install on your phone
 
 GitHub Actions builds the APKs on every push to `main` (see the **Actions** tab, artifact `grabber-apks`).
-Pushing a tag like `v0.1.0` also publishes a GitHub Release with the APKs.
+To make a phone-friendly download, publish a release on GitHub (Releases > Draft a new release, new tag like `v0.1.0`).
+The build then attaches the APKs to that release. Pushing a `v*` tag does the same.
 
 - Most phones need `app-arm64-v8a-*.apk`.
 - Open it on the phone and allow your browser or file manager to install unknown apps when Android asks.
