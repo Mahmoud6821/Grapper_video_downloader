@@ -66,6 +66,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val request = YoutubeDLRequest(item.url).apply {
                 addOption("--no-playlist")
                 addOption("--no-mtime")
+                // Fetch 4 pieces at once on sites that split videos into pieces (HLS/DASH),
+                // instead of yt-dlp's default of one at a time.
+                addOption("--concurrent-fragments", 4)
                 addOption("-o", "${tmp.absolutePath}/%(id)s.%(ext)s")
                 addCommands(Formats.argsFor(item.optionKey))
             }

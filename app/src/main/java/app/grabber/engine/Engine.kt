@@ -29,9 +29,25 @@ object Engine {
             ready.complete(runCatching {
                 YoutubeDL.init(app)
                 FFmpeg.init(app)
+                autoUpdate(app)
             })
         }
     }
+
+    /**
+     * The yt-dlp copy inside the library is from November 2025. Sites (YouTube above all) slow
+     * old versions down to a crawl or break them, so update once a day, before any download
+     * starts, so a running download never has its engine swapped underneath it.
+     */
+    private fun autoUpdate(context: Context) {
+        val prefs = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
+        val last = prefs.getLong("lastUpdateCheck", 0L)
+        if (System.currentTimeMillis() - last < UPDATE_EVERY_MS) return
+        runCatching { YoutubeDL.updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE) }
+            .onSuccess { prefs.edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply() }
+    }
+
+    private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
     suspend fun awaitReady() {
         ready.await().getOrThrow()
